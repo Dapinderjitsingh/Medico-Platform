@@ -4,10 +4,31 @@ import ApiError from '../../utils/ApiError.js';
 import { uploadToCloudinary } from '../../utils/uploadToCloudinary.js';
 import { buildQueryFilters } from '../../utils/buildQueryFilters.js';
 
-export const uploadReport = async (patientId, { title, reportType }, fileBuffer) => {
-  const result = await uploadToCloudinary(fileBuffer, 'medibook/reports', 'raw');
-  return MedicalReport.create({ patientId, title, reportType, fileUrl: result });
+
+export const uploadReport = async (
+  patientId,
+  { title, reportType },
+  fileBuffer,
+  mimeType
+) => {
+  const resourceType = mimeType?.startsWith('image/')
+    ? 'image'
+    : 'raw';
+
+  const result = await uploadToCloudinary(
+    fileBuffer,
+    'medibook/reports',
+    resourceType
+  );
+
+  return MedicalReport.create({
+    patientId,
+    title,
+    reportType,
+    fileUrl: result,
+  });
 };
+
 
 export const getMyReports = async (patientId, query) => {
   const { filter, sort, skip, limit, page } = buildQueryFilters({

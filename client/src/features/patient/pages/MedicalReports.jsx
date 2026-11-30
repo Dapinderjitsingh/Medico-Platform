@@ -1,3 +1,4 @@
+
 import { useState, useEffect, useRef } from 'react';
 import axiosInstance from '../../../lib/axios.js';
 import toast from 'react-hot-toast';
@@ -6,7 +7,14 @@ import EmptyState from '../../../components/ui/EmptyState.jsx';
 import SkeletonCard from '../../../components/ui/SkeletonCard.jsx';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog.jsx';
 import { formatDate } from '../../../utils/formatDate.js';
-import { FiUpload, FiDownload, FiTrash2, FiFileText } from 'react-icons/fi';
+import {
+  FiUpload,
+  FiDownload,
+  FiTrash2,
+  FiFileText,
+  FiEye,
+  FiX,
+} from 'react-icons/fi';
 
 const TYPES = ['blood-test', 'xray', 'mri', 'scan', 'other'];
 
@@ -17,64 +25,147 @@ export default function MedicalReports() {
   const [deleting, setDeleting] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
-  const fileRef = useRef();
-  const [form, setForm] = useState({ title: '', reportType: 'other' });
+  const [previewReport, setPreviewReport] = useState(null);
 
-  const fetchReports = () => {
+  const fileRef = useRef(null);
+
+  const [form, setForm] = useState({
+    title: '',
+    reportType: 'other',
+  });
+
+  const fetchReports = async () => {
     setLoading(true);
     setLoadError('');
-    axiosInstance.get('/patients/me/medical-reports', { params: { page: 1, limit: 50 } })
-      .then(async ({ data }) => {
-        const reports = [...data.data];
-        const totalPages = data.pagination?.totalPages ?? 1;
-        if (totalPages > 1) {
-          const remainingPages = await Promise.all(
-            Array.from({ length: totalPages - 1 }, (_, index) =>
-              axiosInstance.get('/patients/me/medical-reports', {
-                params: { page: index + 2, limit: 50 },
-              })
-            )
-          );
-          remainingPages.forEach(({ data: pageData }) => reports.push(...pageData.data));
-        }
-        setReports(reports);
-      })
-      .catch((err) => {
-        const message = err.response?.data?.message || 'Could not load your medical reports.';
-        setLoadError(message);
-        toast.error(message);
-      })
-      .finally(() => setLoading(false));
+
+    try {
+      const { data } = await axiosInstance.get(
+        '/patients/me/medical-reports',
+        { params: { page: 1, limit: 50 } }
+      );
+
+      const result = data.data;
+      const reportsList = Array.isArray(result)
+        ? [...result]
+        : [...(result?.reports || [])];
+
+      const totalPages =
+        data.pagination?.totalPages ??
+        result?.pagination?.totalPages ??
+        1;
+
+      if (totalPages > 1) {
+        const remainingPages = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, index) =>
+            axiosInstance.get('/patients/me/medical-reports', {
+              params: { page: index + 2, limit: 50 },
+            })
+          )
+        );
+
+        remainingPages.forEach(({ data: pageData }) => {
+          const pageReports = Array.isArray(pageData.data)
+            ? pageData.data
+            : pageData.data?.reports || [];
+
+          reportsList.push(...pageReports);
+        });
+      }
+
+      setReports(reportsList);
+    } catch (err) {
+      const message =
+        err.response?.data?.message ||
+        'Could not load your medical reports.';
+
+      setLoadError(message);
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  useEffect(() => { fetchReports(); }, []);
+  useEffect(() => {
+    fetchReports();
+  }, []);
+
+  const getFileUrl = (report) => {
+    const fileUrl = report.fileUrl;
+
+    if (typeof fileUrl === 'string') return fileUrl;
+
+    return fileUrl?.url || '';
+  };
+
+  const isImage = (report) => {
+    const url = getFileUrl(report).toLowerCase();
+
+    return /\.(jpg|jpeg|png|webp)(\?|$)/i.test(url);
+  };
+
+  const isPdf = (report) => {
+    const url = getFileUrl(report).toLowerCase();
+
+    return /\.pdf(\?|$)/i.test(url);
+  };
 
   const handleUpload = async (e) => {
     const input = e.currentTarget;
-    const file = e.target.files?.[0];
+    const file = input.files?.[0];
+
     if (!file) return;
+
     if (!form.title.trim()) {
-      toast.error('Please enter a title first');
+      toast.error('Please enter a report title first.');
       input.value = '';
       return;
     }
+
+    const allowedTypes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'application/pdf',
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Only JPG, PNG, WEBP and PDF files are allowed.');
+      input.value = '';
+      return;
+    }
+
     if (file.size > 10 * 1024 * 1024) {
-      toast.error('Report file must be 10 MB or smaller');
+      toast.error('Report file must be 10 MB or smaller.');
       input.value = '';
       return;
     }
-    const fd = new FormData();
-    fd.append('report', file);
-    fd.append('title', form.title.trim());
-    fd.append('reportType', form.reportType);
+
+    const formData = new FormData();
+
+    formData.append('report', file);
+    formData.append('title', form.title.trim());
+    formData.append('reportType', form.reportType);
+
     setUploading(true);
+
     try {
-      await axiosInstance.post('/patients/me/medical-reports', fd);
-      toast.success('Report uploaded');
-      setForm({ title: '', reportType: 'other' });
-      fetchReports();
+      await axiosInstance.post(
+        '/patients/me/medical-reports',
+        formData
+      );
+
+      toast.success('Report uploaded successfully.');
+
+      setForm({
+        title: '',
+        reportType: 'other',
+      });
+
+      await fetchReports();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Upload failed');
+      toast.error(
+        err.response?.data?.message || 'Report upload failed.'
+      );
     } finally {
       setUploading(false);
       input.value = '';
@@ -82,14 +173,27 @@ export default function MedicalReports() {
   };
 
   const confirmDelete = async () => {
+    if (!pendingDelete) return;
+
     setDeleting(true);
+
     try {
-      await axiosInstance.delete(`/patients/me/medical-reports/${pendingDelete}`);
-      toast.success('Report deleted');
-      setReports((prev) => prev.filter((r) => r._id !== pendingDelete));
+      await axiosInstance.delete(
+        `/patients/me/medical-reports/${pendingDelete}`
+      );
+
+      toast.success('Report deleted successfully.');
+
+      setReports((previous) =>
+        previous.filter((report) => report._id !== pendingDelete)
+      );
+
       setPendingDelete(null);
+      setPreviewReport(null);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Delete failed');
+      toast.error(
+        err.response?.data?.message || 'Delete failed.'
+      );
     } finally {
       setDeleting(false);
     }
@@ -97,63 +201,199 @@ export default function MedicalReports() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">Medical Reports</h1>
+      <h1 className="text-2xl font-bold text-gray-900">
+        Medical Reports
+      </h1>
 
-      {/* Upload card */}
+      {/* Upload */}
       <div className="bg-white rounded-xl border border-border p-5">
-        <h2 className="font-semibold text-gray-900 mb-4">Upload New Report</h2>
+        <h2 className="font-semibold text-gray-900 mb-4">
+          Upload New Report
+        </h2>
+
         <div className="flex flex-col sm:flex-row gap-3">
           <input
-            className="flex-1 rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            placeholder="Report title (e.g. Blood test June 2025)"
+            className="flex-1 rounded-lg border border-border px-3 py-2 text-sm"
+            placeholder="Report title"
             value={form.title}
-            onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+            onChange={(e) =>
+              setForm((previous) => ({
+                ...previous,
+                title: e.target.value,
+              }))
+            }
           />
+
           <select
-            className="rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="rounded-lg border border-border px-3 py-2 text-sm"
             value={form.reportType}
-            onChange={(e) => setForm((f) => ({ ...f, reportType: e.target.value }))}
+            onChange={(e) =>
+              setForm((previous) => ({
+                ...previous,
+                reportType: e.target.value,
+              }))
+            }
           >
-            {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            {TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
           </select>
-          <Button loading={uploading} onClick={() => fileRef.current?.click()} className="gap-2">
-            <FiUpload size={15} /> Upload
+
+          <Button
+            loading={uploading}
+            onClick={() => fileRef.current?.click()}
+            className="gap-2"
+          >
+            <FiUpload size={15} />
+            Upload
           </Button>
-          <input ref={fileRef} type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" className="hidden" onChange={handleUpload} />
+
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,.pdf"
+            className="hidden"
+            onChange={handleUpload}
+          />
         </div>
+
+        <p className="text-xs text-gray-500 mt-2">
+          Supported formats: JPG, PNG, WEBP and PDF. Maximum size: 10 MB.
+        </p>
       </div>
 
-      {/* Reports list */}
+      {/* Reports */}
       {loading ? (
-        <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <SkeletonCard key={i} lines={2} />)}</div>
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <SkeletonCard key={index} lines={2} />
+          ))}
+        </div>
       ) : loadError ? (
-        <div className="rounded-xl border border-danger/20 bg-danger/5 p-5 text-sm text-danger">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-600">
           {loadError}
-          <button type="button" onClick={fetchReports} className="ml-2 font-medium underline">Try again</button>
+          <button
+            type="button"
+            onClick={fetchReports}
+            className="ml-2 underline font-medium"
+          >
+            Try again
+          </button>
         </div>
       ) : reports.length === 0 ? (
-        <EmptyState title="No reports yet" description="Upload your first medical report" />
+        <EmptyState
+          title="No reports yet"
+          description="Upload your first medical report."
+        />
       ) : (
         <div className="space-y-3">
-          {reports.map((r) => (
-            <div key={r._id} className="bg-white rounded-xl border border-border p-5 flex items-center gap-4">
-              <div className="h-10 w-10 bg-primary/10 rounded-lg flex items-center justify-center text-primary">
-                <FiFileText size={18} />
+          {reports.map((report) => {
+            const url = getFileUrl(report);
+
+            return (
+              <div
+                key={report._id}
+                className="bg-white rounded-xl border border-border p-5 flex items-center gap-4"
+              >
+                <div className="h-10 w-10 bg-primary/10 rounded-lg flex items-center justify-center text-primary">
+                  <FiFileText size={18} />
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-gray-900 truncate">
+                    {report.title}
+                  </p>
+
+                  <p className="text-xs text-neutral">
+                    {report.reportType} · {formatDate(report.createdAt)}
+                  </p>
+                </div>
+
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!url}
+                    onClick={() => setPreviewReport(report)}
+                  >
+                    <FiEye size={15} />
+                  </Button>
+
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Download report"
+                  >
+                    <Button variant="outline" size="sm" disabled={!url}>
+                      <FiDownload size={15} />
+                    </Button>
+                  </a>
+
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setPendingDelete(report._id)}
+                    className="text-danger hover:bg-danger/5"
+                  >
+                    <FiTrash2 size={15} />
+                  </Button>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-gray-900 truncate">{r.title}</p>
-                <p className="text-xs text-neutral capitalize">{r.reportType} · {formatDate(r.createdAt)}</p>
-              </div>
-              <div className="flex gap-2">
-                <a href={r.fileUrl?.url} target="_blank" rel="noreferrer">
-                  <Button variant="outline" size="sm"><FiDownload size={14} /></Button>
-                </a>
-                <Button variant="ghost" size="sm" onClick={() => setPendingDelete(r._id)} className="text-danger hover:bg-danger/5">
-                  <FiTrash2 size={14} />
-                </Button>
-              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Preview modal */}
+      {previewReport && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="flex justify-between items-center p-4 border-b">
+              <h2 className="font-semibold truncate">
+                {previewReport.title}
+              </h2>
+
+              <button
+                onClick={() => setPreviewReport(null)}
+                className="p-2 hover:bg-gray-100 rounded-lg"
+                aria-label="Close preview"
+              >
+                <FiX size={20} />
+              </button>
             </div>
-          ))}
+
+            <div className="flex-1 overflow-auto p-4 flex items-center justify-center min-h-[400px]">
+              {isImage(previewReport) ? (
+                <img
+                  src={getFileUrl(previewReport)}
+                  alt={previewReport.title}
+                  className="max-w-full max-h-[70vh] object-contain"
+                />
+              ) : isPdf(previewReport) ? (
+                <iframe
+                  src={getFileUrl(previewReport)}
+                  title={previewReport.title}
+                  className="w-full h-[70vh]"
+                />
+              ) : (
+                <div className="text-center text-gray-600">
+                  <FiFileText size={40} className="mx-auto mb-3" />
+                  <p>Preview is unavailable for this file.</p>
+                  <a
+                    href={getFileUrl(previewReport)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 underline mt-2 inline-block"
+                  >
+                    Open report
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -163,7 +403,7 @@ export default function MedicalReports() {
         onConfirm={confirmDelete}
         loading={deleting}
         title="Delete report?"
-        description="This report will be permanently removed and can't be recovered."
+        description="This report will be removed from your medical reports."
         confirmLabel="Delete"
       />
     </div>
