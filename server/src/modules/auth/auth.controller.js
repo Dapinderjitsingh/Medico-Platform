@@ -1,7 +1,7 @@
 import asyncHandler from '../../utils/asyncHandler.js';
 import ApiResponse from '../../utils/ApiResponse.js';
 import * as authService from './auth.service.js';
-import passport, { googleOAuthConfigured } from '../../config/passport.js';
+import passport from '../../config/passport.js';
 import { env } from '../../config/env.js';
 
 export const register = asyncHandler(async (req, res) => {
@@ -19,11 +19,24 @@ export const resendVerification = asyncHandler(async (req, res) => {
   res.status(200).json(new ApiResponse(200, null, 'Verification email sent'));
 });
 
+
+
 export const login = asyncHandler(async (req, res) => {
-  const { email, password } = req.validated.body;
-  const data = await authService.login(email, password, res);
-  res.status(200).json(new ApiResponse(200, data, 'Login successful'));
+  const { email, password, role } = req.validated.body;
+
+  const data = await authService.login(
+    email,
+    password,
+    role,
+    res
+  );
+
+  res.status(200).json(
+    new ApiResponse(200, data, 'Login successful')
+  );
 });
+
+
 
 export const refresh = asyncHandler(async (req, res) => {
   const data = await authService.refresh(req.cookies?.refreshToken, res);
@@ -46,10 +59,6 @@ export const resetPassword = asyncHandler(async (req, res) => {
 });
 
 export const googleRedirect = (req, res, next) => {
-  if (!googleOAuthConfigured) {
-    return res.redirect(`${env.CLIENT_URL}/login?error=oauth_unavailable`);
-  }
-
   passport.authenticate('google', { scope: ['profile', 'email'], session: false })(req, res, next);
 };
 

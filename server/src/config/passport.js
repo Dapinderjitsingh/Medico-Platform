@@ -3,9 +3,7 @@ import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import { env } from './env.js';
 import { findOrCreateGoogleUser } from '../modules/auth/auth.service.js';
 
-export const googleOAuthConfigured = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-
-if (googleOAuthConfigured) {
+if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {
   passport.use(
     new GoogleStrategy(
       {
@@ -25,7 +23,7 @@ if (googleOAuthConfigured) {
   );
 } else {
   // eslint-disable-next-line no-console
-  console.warn('[OAuth] Google credentials not set — Google sign-in is unavailable');
+  console.warn('[OAuth] Google credentials not set — /auth/google routes are disabled');
 }
 
 export default passport;

@@ -1,3 +1,4 @@
+
 import { z } from 'zod';
 
 export const registerSchema = z.object({
@@ -10,9 +11,12 @@ export const registerSchema = z.object({
       .min(8)
       .regex(/[A-Z]/, 'Must contain uppercase')
       .regex(/[0-9]/, 'Must contain number'),
+
     role: z.enum(['patient', 'doctor']).default('patient'),
+
     phone: z.string().optional(),
-    // Doctor-specific optional fields at registration
+
+    // Doctor-specific fields
     specialization: z.string().optional(),
     licenseNumber: z.string().optional(),
   }),
@@ -22,6 +26,9 @@ export const loginSchema = z.object({
   body: z.object({
     email: z.string().email().toLowerCase(),
     password: z.string().min(1),
+
+    // Selected login role
+    role: z.enum(['patient', 'doctor']).default('patient'),
   }),
 });
 

@@ -41,9 +41,19 @@ export default function RegisterPage() {
   });
 
   const onSubmit = async (data) => {
-    const result = await dispatch(registerAction(data));
-    if (!result.error) navigate('/login');
+  const registrationData = {
+    ...data,
+    role: role,
   };
+
+  console.log('Registration role:', registrationData.role);
+
+  const result = await dispatch(registerAction(registrationData));
+
+  if (!result.error) {
+    navigate('/login');
+  }
+};
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
