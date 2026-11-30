@@ -5,6 +5,7 @@ import Appointment from '../appointment/appointment.model.js';
 import User from '../user/user.model.js';
 import ApiError from '../../utils/ApiError.js';
 import { uploadToCloudinary } from '../../utils/uploadToCloudinary.js';
+import MedicalReport from '../patient/medicalReport.model.js';
 import { deleteFromCloudinary } from '../../utils/deleteFromCloudinary.js';
 import { buildQueryFilters } from '../../utils/buildQueryFilters.js';
 import { getAvailableSlots, generateSlotsForRange, blockSlot } from './slot.service.js';
@@ -197,4 +198,31 @@ export const getDoctorPublicProfile = async (doctorId) => {
 
 export const getDoctorAvailableSlots = async (doctorId, dateStr) => {
   return getAvailableSlots(doctorId, dateStr);
+};
+
+export const getPatientReports = async (doctorId, patientId) => {
+  // Check whether this doctor has a confirmed or completed
+  // appointment with this patient.
+  const appointment = await Appointment.exists({
+    doctorId,
+    patientId,
+    status: { $in: ['confirmed', 'completed'] },
+  });
+
+  if (!appointment) {
+    throw new ApiError(
+      403,
+      'You are not authorized to view this patient reports'
+    );
+  }
+
+  // Fetch only active reports belonging to this patient.
+  const reports = await MedicalReport.find({
+    patientId,
+    isActive: true,
+  })
+    .select('title reportType fileUrl uploadedAt createdAt')
+    .sort({ createdAt: -1 });
+
+  return reports;
 };

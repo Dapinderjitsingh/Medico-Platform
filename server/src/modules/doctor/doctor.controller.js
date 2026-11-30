@@ -96,3 +96,14 @@ export const getPatientHistory = asyncHandler(async (req, res) => {
   const history = await doctorService.getPatientHistory(req.user._id, req.params.patientId);
   res.status(200).json(new ApiResponse(200, history));
 });
+
+export const getPatientReports = asyncHandler(async (req, res) => {
+  const reports = await doctorService.getPatientReports(
+    req.user._id,
+    req.params.patientId
+  );
+
+  res.status(200).json(
+    new ApiResponse(200, reports, 'Patient reports fetched successfully')
+  );
+});

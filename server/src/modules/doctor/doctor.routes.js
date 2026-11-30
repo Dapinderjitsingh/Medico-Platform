@@ -4,6 +4,7 @@ import { authenticate } from '../../middlewares/authenticate.js';
 import { authorize } from '../../middlewares/authorize.js';
 import { validate } from '../../middlewares/validate.js';
 import { documentUpload } from '../../middlewares/upload.js';
+
 import {
   updateDoctorProfileSchema,
   setScheduleSchema,
@@ -28,6 +29,12 @@ router.patch('/me/appointments/:id/reject', authenticate, authorize('doctor'), v
 router.post('/me/appointments/:id/retry-email', authenticate, authorize('doctor'), validate(appointmentIdSchema), doctorController.retryAppointmentEmails);
 router.patch('/me/appointments/:id/complete', authenticate, authorize('doctor'), doctorController.completeAppointment);
 router.get('/me/patients/:patientId/history', authenticate, authorize('doctor'), doctorController.getPatientHistory);
+router.get(
+  '/me/patients/:patientId/reports',
+  authenticate,
+  authorize('doctor'),
+  doctorController.getPatientReports
+);
 
 // ─── Public routes ─────────────────────────────────────────────────────────────
 router.get('/', doctorController.searchDoctors);
