@@ -28,9 +28,14 @@ const notifyBookingSafely = async (appointmentId) => {
 
 export const createOrder = async ({ slotId, doctorId, type, patientId }) => {
   const doctorProfile = await DoctorProfile.findOne({ userId: doctorId });
-  if (!doctorProfile) throw new ApiError(404, 'Doctor not found');
-  if (!doctorProfile.isVerified) throw new ApiError(400, 'Doctor is not verified');
-  if (!doctorProfile.isAcceptingPatients) throw new ApiError(400, 'Doctor is not accepting patients');
+
+if (!doctorProfile) {
+  throw new ApiError(404, 'Doctor not found');
+}
+
+if (!doctorProfile.isAcceptingPatients) {
+  throw new ApiError(400, 'Doctor is not accepting patients');
+}
   if (!doctorProfile.appointmentType.includes(type)) {
     throw new ApiError(400, `Doctor does not offer ${type} appointments`);
   }

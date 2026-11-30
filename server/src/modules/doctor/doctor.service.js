@@ -134,7 +134,6 @@ export const searchDoctors = async (query) => {
     defaultSort: { createdAt: -1 }, // newest doctors appear first by default
   });
 
-  filter.isVerified = true;
   filter.isAcceptingPatients = true;
 
   if (query.language) filter.languages = query.language;
@@ -192,7 +191,7 @@ export const getDoctorPublicProfile = async (doctorId) => {
     'userId',
     'name email avatar'
   );
-  if (!profile || !profile.isVerified) throw new ApiError(404, 'Doctor not found');
+  if (!profile) throw new ApiError(404, 'Doctor not found');
   return profile;
 };
 
