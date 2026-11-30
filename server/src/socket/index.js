@@ -55,53 +55,92 @@ export const initSocket = (httpServer) => {
     // ── WebRTC Video Call Signaling ───────────────────────────────────
 
     // Doctor → server: initiate a call
-    socket.on('video:call-request', async ({ appointmentId }) => {
-      try {
-        const appt = await Appointment.findById(appointmentId)
-          .populate('doctorId', 'name avatar')
-          .populate('patientId', '_id');
-        if (!appt || appt.type !== 'video') return;
+   
+// Verify that the authenticated user belongs to a confirmed video appointment.
+const getVideoAppointment = async (appointmentId) => {
+  if (!appointmentId || !socket.userId) return null;
 
-        io.to(`user:${appt.patientId._id}`).emit('video:incoming-call', {
-          appointmentId,
-          caller: {
-            name: appt.doctorId.name,
-            avatar: appt.doctorId.avatar?.url ?? '',
-          },
-        });
-      } catch (_) {
-        // silently ignore DB errors during signaling
+  return Appointment.findOne({
+    _id: appointmentId,
+    type: 'video',
+    status: 'confirmed',
+  })
+    .select('doctorId patientId')
+    .populate('doctorId', 'name avatar');
+};
+
+// Get the other participant. Never trust a client-provided recipient ID.
+const getOtherParticipant = async (appointmentId) => {
+  try {
+    const appointment = await getVideoAppointment(appointmentId);
+    if (!appointment) return null;
+
+    const senderId = String(socket.userId);
+    const doctorId = String(appointment.doctorId._id);
+    const patientId = String(appointment.patientId);
+
+    if (senderId === doctorId) {
+      return { appointment, recipientId: patientId, role: 'doctor' };
+    }
+
+    if (senderId === patientId) {
+      return { appointment, recipientId: doctorId, role: 'patient' };
+    }
+
+    return null;
+  } catch (error) {
+    return null;
+  }
+};
+
+// Only the appointment's doctor can initiate the call.
+socket.on('video:call-request', async ({ appointmentId } = {}) => {
+  try {
+    const appointment = await getVideoAppointment(appointmentId);
+    if (!appointment) return;
+
+    if (String(appointment.doctorId._id) !== String(socket.userId)) return;
+
+    io.to(`user:${appointment.patientId}`).emit('video:incoming-call', {
+      appointmentId,
+      caller: {
+        name: appointment.doctorId.name,
+        avatar: appointment.doctorId.avatar?.url ?? '',
+      },
+    });
+  } catch (error) {
+    console.error('Video call request error:', error.message);
+  }
+});
+
+// Relay signaling only between the two authorized appointment participants.
+const relayVideoEvent = (eventName, extraFields = []) => {
+  socket.on(eventName, async (data = {}) => {
+    const { appointmentId } = data;
+    const participant = await getOtherParticipant(appointmentId);
+
+    if (!participant) return;
+
+    const payload = { appointmentId };
+
+    for (const field of extraFields) {
+      if (data[field] !== undefined) {
+        payload[field] = data[field];
       }
-    });
+    }
 
-    // Patient → server: accepted call — notify doctor
-    socket.on('video:call-accepted', ({ appointmentId, to }) => {
-      io.to(`user:${to}`).emit('video:call-accepted', { appointmentId });
-    });
+    io.to(`user:${participant.recipientId}`).emit(eventName, payload);
+  });
+};
 
-    // Either party → server: declined or ended call
-    socket.on('video:call-declined', ({ appointmentId, to }) => {
-      io.to(`user:${to}`).emit('video:call-declined', { appointmentId });
-    });
+relayVideoEvent('video:call-accepted');
+relayVideoEvent('video:call-declined');
+relayVideoEvent('video:call-ended');
+relayVideoEvent('video:offer', ['offer']);
+relayVideoEvent('video:answer', ['answer']);
+relayVideoEvent('video:ice-candidate', ['candidate']);
 
-    socket.on('video:call-ended', ({ appointmentId, to }) => {
-      io.to(`user:${to}`).emit('video:call-ended', { appointmentId });
-    });
 
-    // WebRTC offer (caller → callee)
-    socket.on('video:offer', ({ appointmentId, to, offer }) => {
-      io.to(`user:${to}`).emit('video:offer', { appointmentId, offer });
-    });
-
-    // WebRTC answer (callee → caller)
-    socket.on('video:answer', ({ appointmentId, to, answer }) => {
-      io.to(`user:${to}`).emit('video:answer', { appointmentId, answer });
-    });
-
-    // ICE candidates (bidirectional)
-    socket.on('video:ice-candidate', ({ appointmentId, to, candidate }) => {
-      io.to(`user:${to}`).emit('video:ice-candidate', { appointmentId, candidate });
-    });
   });
 
   return io;
