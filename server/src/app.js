@@ -59,8 +59,7 @@ app.use(generalLimiter);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 
-// Doctor routes — register the reviews sub-route BEFORE mounting the doctor router
-// to avoid /me/* being shadowed by /:id
+
 app.get('/api/v1/doctors/:id/reviews', getDoctorReviews);
 app.use('/api/v1/doctors', doctorRoutes);
 
