@@ -2,7 +2,7 @@
 
 A production-quality, full-stack doctor appointment booking platform built with the MERN stack. Features real-time slot booking, peer-to-peer video consultations, Gemini AI health tools, online payments, and a complete medical records system — all deployed and live.
 
-**Live Demo:** [medico-ashen.vercel.app](https://medico-ashen.vercel.app)  
+**Live Demo:** https://medico-platform.vercel.app/ 
 **API:** [medico-157o.onrender.com](https://medico-157o.onrender.com)
 
 > First request after inactivity may take \~30s (Render free tier cold start).
