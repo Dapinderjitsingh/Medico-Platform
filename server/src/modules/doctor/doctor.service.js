@@ -143,14 +143,17 @@ export const searchDoctors = async (query) => {
   const searchRegex = query.search ? new RegExp(escapeRegex(query.search), 'i') : null;
 
   const userLookupStage = {
-    $lookup: {
-      from: 'users',
-      localField: 'userId',
-      foreignField: '_id',
-      as: 'userId',
-      pipeline: [{ $project: { name: 1, email: 1, avatar: 1 } }],
-    },
-  };
+  $lookup: {
+    from: 'users',
+    localField: 'userId',
+    foreignField: '_id',
+    as: 'userId',
+    pipeline: [
+      { $match: { role: 'doctor' } },
+      { $project: { name: 1, email: 1, avatar: 1 } }
+    ],
+  },
+};
 
   // Name search needs the user join before filtering/counting, since the match
   // depends on the joined field. Plain browsing (no search term — the common
