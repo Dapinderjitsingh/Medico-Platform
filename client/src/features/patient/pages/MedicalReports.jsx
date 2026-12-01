@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import axiosInstance from '../../../lib/axios.js';
 import toast from 'react-hot-toast';
 import Button from '../../../components/ui/Button.jsx';
@@ -14,9 +14,16 @@ import {
   FiFileText,
   FiEye,
   FiX,
+  FiRefreshCw,
 } from 'react-icons/fi';
 
 const TYPES = ['blood-test', 'xray', 'mri', 'scan', 'other'];
+
+const formatReportType = (type = 'other') =>
+  type
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
 
 export default function MedicalReports() {
   const [reports, setReports] = useState([]);
@@ -34,7 +41,7 @@ export default function MedicalReports() {
     reportType: 'other',
   });
 
-  const fetchReports = async () => {
+  const fetchReports = useCallback(async () => {
     setLoading(true);
     setLoadError('');
 
@@ -83,11 +90,11 @@ export default function MedicalReports() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchReports();
-  }, []);
+  }, [fetchReports]);
 
   const getFileUrl = (report) => {
     const fileUrl = report.fileUrl;
@@ -201,20 +208,42 @@ export default function MedicalReports() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">
-        Medical Reports
-      </h1>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">
+            Medical Reports
+          </h1>
+          <p className="text-sm text-gray-500 mt-1">
+            Manage and access your medical documents in one place.
+          </p>
+        </div>
+
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={fetchReports}
+          disabled={loading}
+          className="gap-2 self-start"
+        >
+          <FiRefreshCw
+            size={14}
+            className={loading ? 'animate-spin' : ''}
+          />
+          Refresh
+        </Button>
+      </div>
 
       {/* Upload */}
-      <div className="bg-white rounded-xl border border-border p-5">
+      <div className="bg-white rounded-xl border border-border p-5 shadow-sm">
         <h2 className="font-semibold text-gray-900 mb-4">
           Upload New Report
         </h2>
 
         <div className="flex flex-col sm:flex-row gap-3">
           <input
-            className="flex-1 rounded-lg border border-border px-3 py-2 text-sm"
+            className="flex-1 rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
             placeholder="Report title"
+            aria-label="Report title"
             value={form.title}
             onChange={(e) =>
               setForm((previous) => ({
@@ -225,8 +254,9 @@ export default function MedicalReports() {
           />
 
           <select
-            className="rounded-lg border border-border px-3 py-2 text-sm"
+            className="rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
             value={form.reportType}
+            aria-label="Report type"
             onChange={(e) =>
               setForm((previous) => ({
                 ...previous,
@@ -236,7 +266,7 @@ export default function MedicalReports() {
           >
             {TYPES.map((type) => (
               <option key={type} value={type}>
-                {type}
+                {formatReportType(type)}
               </option>
             ))}
           </select>
@@ -256,6 +286,7 @@ export default function MedicalReports() {
             accept=".jpg,.jpeg,.png,.webp,.pdf"
             className="hidden"
             onChange={handleUpload}
+            aria-label="Choose medical report file"
           />
         </div>
 
@@ -272,12 +303,15 @@ export default function MedicalReports() {
           ))}
         </div>
       ) : loadError ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-600">
-          {loadError}
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-600"
+        >
+          <p>{loadError}</p>
           <button
             type="button"
             onClick={fetchReports}
-            className="ml-2 underline font-medium"
+            className="mt-2 underline font-medium hover:text-red-800"
           >
             Try again
           </button>
@@ -295,9 +329,9 @@ export default function MedicalReports() {
             return (
               <div
                 key={report._id}
-                className="bg-white rounded-xl border border-border p-5 flex items-center gap-4"
+                className="bg-white rounded-xl border border-border p-5 flex flex-col sm:flex-row sm:items-center gap-4 transition-all duration-200 hover:shadow-md hover:border-primary/30"
               >
-                <div className="h-10 w-10 bg-primary/10 rounded-lg flex items-center justify-center text-primary">
+                <div className="h-10 w-10 shrink-0 bg-primary/10 rounded-lg flex items-center justify-center text-primary">
                   <FiFileText size={18} />
                 </div>
 
@@ -306,26 +340,31 @@ export default function MedicalReports() {
                     {report.title}
                   </p>
 
-                  <p className="text-xs text-neutral">
-                    {report.reportType} · {formatDate(report.createdAt)}
+                  <p className="text-xs text-neutral mt-1">
+                    {formatReportType(report.reportType)} ·{' '}
+                    {formatDate(report.createdAt)}
                   </p>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex gap-2 sm:ml-auto">
                   <Button
                     variant="outline"
                     size="sm"
                     disabled={!url}
                     onClick={() => setPreviewReport(report)}
+                    aria-label={`Preview ${report.title}`}
                   >
                     <FiEye size={15} />
                   </Button>
 
                   <a
-                    href={url}
+                    href={url || undefined}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label="Download report"
+                    aria-label={`Download ${report.title}`}
+                    onClick={(e) => {
+                      if (!url) e.preventDefault();
+                    }}
                   >
                     <Button variant="outline" size="sm" disabled={!url}>
                       <FiDownload size={15} />
@@ -337,6 +376,7 @@ export default function MedicalReports() {
                     size="sm"
                     onClick={() => setPendingDelete(report._id)}
                     className="text-danger hover:bg-danger/5"
+                    aria-label={`Delete ${report.title}`}
                   >
                     <FiTrash2 size={15} />
                   </Button>
@@ -349,16 +389,24 @@ export default function MedicalReports() {
 
       {/* Preview modal */}
       {previewReport && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPreviewReport(null);
+            }
+          }}
+        >
+          <div className="bg-white rounded-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl">
             <div className="flex justify-between items-center p-4 border-b">
               <h2 className="font-semibold truncate">
                 {previewReport.title}
               </h2>
 
               <button
+                type="button"
                 onClick={() => setPreviewReport(null)}
-                className="p-2 hover:bg-gray-100 rounded-lg"
+                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
                 aria-label="Close preview"
               >
                 <FiX size={20} />
