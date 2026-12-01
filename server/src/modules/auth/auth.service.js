@@ -15,6 +15,7 @@ import {
   passwordResetTemplate,
 } from '../../utils/emailTemplates.js';
 import { env } from '../../config/env.js';
+import { ensureAccountActive } from './authPolicy.js';
 
 const REFRESH_COOKIE_OPTIONS = {
   httpOnly: true,
@@ -199,9 +200,7 @@ export const login = async (email, password, selectedRole, res) => {
     throw new ApiError(401, 'Invalid email or password');
   }
 
-  if (!user.isActive) {
-    throw new ApiError(403, 'Account suspended. Contact support.');
-  }
+  ensureAccountActive(user);
 
   // Verify selected role against registered role
   // Admin accounts retain their existing login flow
@@ -350,6 +349,7 @@ export const refresh = async (incomingToken, res) => {
   if (!user || user.refreshToken !== hashToken(incomingToken)) {
     throw new ApiError(401, 'Refresh token reuse detected');
   }
+  ensureAccountActive(user);
 
   const { accessToken, refreshToken } = await issueTokens(user);
 
