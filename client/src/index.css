@@ -14,17 +14,14 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* ── Dark mode global overrides ────────────────────────────────────────────────
-   .dark is applied to <html>. Two-class selectors (.dark .bg-white) have higher
-   specificity than Tailwind's single-class utilities, so no !important needed.
-   ──────────────────────────────────────────────────────────────────────────── */
+
 
 .dark body {
   background-color: #0F172A;
   color: #F1F5F9;
 }
 
-/* Backgrounds */
+
 .dark .bg-white   { background-color: #1E293B; }
 .dark .bg-surface { background-color: #0F172A; }
 .dark .bg-gray-50 { background-color: #0F172A; }
