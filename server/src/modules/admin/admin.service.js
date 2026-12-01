@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import User from '../user/user.model.js';
 import DoctorProfile from '../doctor/doctorProfile.model.js';
 import Appointment from '../appointment/appointment.model.js';
@@ -15,6 +16,7 @@ import {
 import { createNotification } from '../notification/notification.service.js';
 import { buildQueryFilters } from '../../utils/buildQueryFilters.js';
 import { emitSlotReleased } from '../../socket/index.js';
+import { cancelAppointmentInTransaction } from '../appointment/appointmentCancellation.js';
 
 export const createDoctor = async (adminId, { name, email, specialization, licenseNumber, consultationFee, appointmentType, experience, bio }) => {
   const existing = await User.findOne({ email: email.toLowerCase().trim() });
@@ -268,16 +270,25 @@ export const adminCancelAppointment = async (appointmentId, reason) => {
     throw new ApiError(400, 'This appointment cannot be cancelled');
   }
 
-  appointment.status = 'cancelled';
-  appointment.cancellationReason = reason;
-  appointment.cancelledAt = new Date();
-  await appointment.save();
-
-  await Slot.findByIdAndUpdate(appointment.slotId._id, { status: 'available', appointmentId: null });
+  const session = await mongoose.startSession();
+  let releasedSlot;
+  try {
+    await session.withTransaction(async () => {
+      ({ slot: releasedSlot } = await cancelAppointmentInTransaction({
+        Appointment,
+        Slot,
+        session,
+        appointmentId,
+        reason,
+      }));
+    });
+  } finally {
+    await session.endSession();
+  }
 
   const { patientId, doctorId, slotId } = appointment;
-  const isoDate = slotId.date.toISOString().split('T')[0];
-  emitSlotReleased(doctorId._id.toString(), isoDate, slotId._id.toString());
+  const isoDate = releasedSlot.date.toISOString().split('T')[0];
+  emitSlotReleased(doctorId._id.toString(), isoDate, releasedSlot._id.toString());
 
   const dateStr = slotId.date.toDateString();
 
@@ -306,7 +317,10 @@ export const adminCancelAppointment = async (appointmentId, reason) => {
     meta: { appointmentId: appointment._id },
   });
 
-  return appointment;
+  return Appointment.findById(appointmentId)
+    .populate('patientId', 'name email')
+    .populate('doctorId', 'name email')
+    .populate('slotId', 'date startTime endTime');
 };
 
 export const removeReview = async (reviewId) => {

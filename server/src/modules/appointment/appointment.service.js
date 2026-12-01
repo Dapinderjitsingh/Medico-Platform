@@ -17,6 +17,7 @@ import { buildDecisionUpdates, validateAppointmentDecision } from './appointment
 import { trySendEmail } from '../../utils/trySendEmail.js';
 import { sendAppointmentEmailOnce } from './appointmentEmail.js';
 import { bookingFields } from './bookingFields.js';
+import { cancelAppointmentInTransaction } from './appointmentCancellation.js';
 
 // Called only internally by payment.service.js's verifyAndBook, after the Razorpay
 // signature has been verified — there is no public HTTP route that calls this
@@ -375,16 +376,26 @@ export const cancelAppointment = async (userId, appointmentId, reason, userRole)
     throw new ApiError(400, 'This appointment cannot be cancelled');
   }
 
-  appointment.status = 'cancelled';
-  appointment.cancellationReason = reason;
-  appointment.cancelledAt = new Date();
-  await appointment.save();
-
-  await Slot.findByIdAndUpdate(appointment.slotId._id, { status: 'available', appointmentId: null });
+  const session = await mongoose.startSession();
+  let releasedSlot;
+  try {
+    await session.withTransaction(async () => {
+      ({ slot: releasedSlot } = await cancelAppointmentInTransaction({
+        Appointment,
+        Slot,
+        session,
+        appointmentId,
+        patientId: userRole === 'admin' ? undefined : userId,
+        reason,
+      }));
+    });
+  } finally {
+    await session.endSession();
+  }
 
   const { patientId, doctorId, slotId } = appointment;
-  const isoDate = slotId.date.toISOString().split('T')[0];
-  emitSlotReleased(doctorId._id.toString(), isoDate, slotId._id.toString());
+  const isoDate = releasedSlot.date.toISOString().split('T')[0];
+  emitSlotReleased(doctorId._id.toString(), isoDate, releasedSlot._id.toString());
 
   const dateStr = slotId.date.toDateString();
   const cancelledBy = isAdmin ? 'Admin' : 'the patient';
@@ -406,7 +417,7 @@ export const cancelAppointment = async (userId, appointmentId, reason, userRole)
     meta: { appointmentId },
   });
 
-  return appointment;
+  return populatedAppointment(appointmentId);
 };
 
 export const rescheduleAppointment = async (patientId, appointmentId, newSlotId) => {
