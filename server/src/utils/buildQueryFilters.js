@@ -1,4 +1,18 @@
 import { escapeRegex } from './escapeRegex.js';
+import ApiError from './ApiError.js';
+
+const parseNonNegativeNumber = (field, value) => {
+  if (value === undefined || value === '') return undefined;
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new ApiError(400, `${field} must be a non-negative number`);
+  }
+
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new ApiError(400, `${field} must be a non-negative number`);
+  }
+  return parsed;
+};
 
 export const buildQueryFilters = ({
   query = {},
@@ -27,14 +41,21 @@ export const buildQueryFilters = ({
   }
 
   // Range filters (minFee, maxFee → consultationFee)
-  if (query.minFee || query.maxFee) {
+  const minFee = parseNonNegativeNumber('minFee', query.minFee);
+  const maxFee = parseNonNegativeNumber('maxFee', query.maxFee);
+  if (minFee !== undefined && maxFee !== undefined && minFee > maxFee) {
+    throw new ApiError(400, 'minFee must not exceed maxFee');
+  }
+  if (minFee !== undefined || maxFee !== undefined) {
     filter.consultationFee = {};
-    if (query.minFee) filter.consultationFee.$gte = Number(query.minFee);
-    if (query.maxFee) filter.consultationFee.$lte = Number(query.maxFee);
+    if (minFee !== undefined) filter.consultationFee.$gte = minFee;
+    if (maxFee !== undefined) filter.consultationFee.$lte = maxFee;
   }
 
-  if (query.minRating) {
-    filter['rating.average'] = { $gte: Number(query.minRating) };
+  const minRating = parseNonNegativeNumber('minRating', query.minRating);
+  if (minRating !== undefined) {
+    if (minRating > 5) throw new ApiError(400, 'minRating must not exceed 5');
+    filter['rating.average'] = { $gte: minRating };
   }
 
   // Sort: ?sortBy=rating.average|-1
