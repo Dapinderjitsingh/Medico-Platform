@@ -1,6 +1,6 @@
 import DoctorSchedule from './doctorSchedule.model.js';
 import Slot from './slot.model.js';
-import ApiError from '../../utils/ApiError.js';
+import { toggleSlotBlock } from './slotBlocking.js';
 
 const timeToMinutes = (timeStr) => {
   const [h, m] = timeStr.split(':').map(Number);
@@ -82,10 +82,5 @@ export const getAvailableSlots = async (doctorId, dateStr) => {
 };
 
 export const blockSlot = async (doctorId, slotId) => {
-  const slot = await Slot.findOne({ _id: slotId, doctorId });
-  if (!slot) throw new ApiError(404, 'Slot not found');
-  if (slot.status === 'booked') throw new ApiError(400, 'Cannot block a booked slot');
-  slot.status = slot.status === 'blocked' ? 'available' : 'blocked';
-  await slot.save();
-  return slot;
+  return toggleSlotBlock(Slot, doctorId, slotId);
 };
