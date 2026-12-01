@@ -32,6 +32,16 @@ A production-quality, full-stack doctor appointment booking platform built with 
 * \- Continued development and maintenance of the Medico healthcare platform.
 * \- Improved project structure and documentation.
 * \- Ongoing refinement of the user and admin experience.
+* \## Frontend Development
+* 
+* The frontend is built using React and Vite.
+* 
+* To run the frontend locally:
+* 
+* 1\. Navigate to the client directory.
+* 2\. Run `npm install`.
+* 3\. Run `npm run dev`.
+* 4\. Open the local URL displayed by Vite.
 
 ### Doctor
 
