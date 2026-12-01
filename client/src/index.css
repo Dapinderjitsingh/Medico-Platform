@@ -67,3 +67,15 @@ body {
 /* Scrollbar (subtle) */
 .dark ::-webkit-scrollbar-track { background: #1E293B; }
 .dark ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+
+/* Global selection styling */
+::selection {
+  background-color: #DBEAFE;
+  color: #1E3A8A;
+}
+
+/* Better keyboard focus visibility */
+:focus-visible {
+  outline: 2px solid #64748B;
+  outline-offset: 2px;
+}
