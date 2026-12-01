@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const cancelAppointmentSchema = z.object({
   body: z.object({
-    reason: z.string().min(1).max(300),
+    reason: z.string().trim().min(1).max(300),
   }),
   params: z.object({ id: z.string() }),
 });
