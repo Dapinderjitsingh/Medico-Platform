@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axiosInstance from '../../../lib/axios.js';
 import { useAuth } from '../../../hooks/useAuth.js';
@@ -8,6 +8,8 @@ import SkeletonCard from '../../../components/ui/SkeletonCard.jsx';
 import Avatar from '../../../components/ui/Avatar.jsx';
 import { formatDate } from '../../../utils/formatDate.js';
 import { drName } from '../../../utils/drName.js';
+import { buildPatientDashboardData } from '../utils/patientDashboardData.js';
+import toast from 'react-hot-toast';
 import { FiCalendar, FiFileText, FiSearch, FiPlusCircle, FiTrendingUp, FiClipboard, FiCpu, FiX } from 'react-icons/fi';
 
 const StatCard = ({ label, value, icon: Icon, color }) => (
@@ -27,34 +29,49 @@ export default function PatientDashboard() {
   const [appointments, setAppointments] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [aiNudge, setAiNudge] = useState(null); // { prescriptionId, doctorName }
   const [nudgeDismissed, setNudgeDismissed] = useState(false);
 
-  useEffect(() => {
-    Promise.all([
-      axiosInstance.get('/patients/me/appointments?status=pending&limit=5'),
-      axiosInstance.get('/patients/me/appointments?status=confirmed&limit=5'),
-      axiosInstance.get('/patients/me/appointments?status=completed&limit=1'),
-      axiosInstance.get('/patients/me/prescriptions?limit=3'),
-    ])
-      .then(([upcomingRes, confirmedRes, completedRes, rxRes]) => {
-        setAppointments([...confirmedRes.data.data, ...upcomingRes.data.data]);
-        setStats({
-          upcoming: (upcomingRes.data.pagination?.total ?? upcomingRes.data.data.length) +
-            (confirmedRes.data.pagination?.total ?? confirmedRes.data.data.length),
-          confirmed: confirmedRes.data.pagination?.total ?? 0,
-          completed: completedRes.data.pagination?.total ?? 0,
-          prescriptions: rxRes.data.pagination?.total ?? 0,
-        });
-        // Show nudge for the latest prescription that hasn't been AI-analyzed
-        const unanalyzed = rxRes.data.data?.find((p) => !p.aiSummary);
-        if (unanalyzed) {
-          setAiNudge({ prescriptionId: unanalyzed._id, doctorName: unanalyzed.doctorId?.name });
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+  const fetchDashboard = useCallback(async () => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const [upcomingRes, confirmedRes, completedRes, rxRes] = await Promise.all([
+        axiosInstance.get('/patients/me/appointments?status=pending&limit=5'),
+        axiosInstance.get('/patients/me/appointments?status=confirmed&limit=5'),
+        axiosInstance.get('/patients/me/appointments?status=completed&limit=1'),
+        axiosInstance.get('/patients/me/prescriptions?limit=3'),
+      ]);
+
+      const dashboard = buildPatientDashboardData({
+        pendingData: upcomingRes.data,
+        confirmedData: confirmedRes.data,
+        completedData: completedRes.data,
+        prescriptionsData: rxRes.data,
+      });
+
+      setAppointments(dashboard.appointments);
+      setStats(dashboard.stats);
+      setAiNudge(dashboard.aiNudge);
+    } catch (err) {
+      const message =
+        err.response?.data?.message ||
+        'Unable to load dashboard data. Please try again.';
+      setError(message);
+      setAppointments([]);
+      setStats({ upcoming: 0, confirmed: 0, completed: 0, prescriptions: 0 });
+      setAiNudge(null);
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchDashboard();
+  }, [fetchDashboard]);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -106,6 +123,17 @@ export default function PatientDashboard() {
       {loading ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} lines={1} />)}
+        </div>
+      ) : error ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-600">
+          <p>{error}</p>
+          <button
+            type="button"
+            onClick={fetchDashboard}
+            className="mt-2 underline font-medium hover:text-red-800"
+          >
+            Try again
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

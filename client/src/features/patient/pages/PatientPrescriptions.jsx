@@ -9,6 +9,7 @@ import { formatDate } from '../../../utils/formatDate.js';
 import { drName } from '../../../utils/drName.js';
 import toast from 'react-hot-toast';
 import { FiDownload, FiCpu, FiCheckCircle } from 'react-icons/fi';
+import { parsePrescriptionsResponse } from '../utils/patientDashboardData.js';
 
 export default function PatientPrescriptions() {
   const [prescriptions, setPrescriptions] = useState([]);
@@ -17,7 +18,14 @@ export default function PatientPrescriptions() {
 
   useEffect(() => {
     axiosInstance.get('/patients/me/prescriptions')
-      .then(({ data }) => setPrescriptions(data.data))
+      .then(({ data }) => {
+        const { prescriptions: list } = parsePrescriptionsResponse(data);
+        setPrescriptions(list);
+      })
+      .catch((err) => {
+        setPrescriptions([]);
+        toast.error(err.response?.data?.message || 'Could not load prescriptions.');
+      })
       .finally(() => setLoading(false));
   }, []);
 

@@ -8,6 +8,7 @@ import Spinner from '../../../components/ui/Spinner.jsx';
 import toast from 'react-hot-toast';
 import { formatDate } from '../../../utils/formatDate.js';
 import { drName } from '../../../utils/drName.js';
+import { parsePrescriptionsResponse } from '../../patient/utils/patientDashboardData.js';
 import {
   FiCpu, FiFileText, FiClipboard, FiAlertTriangle, FiCheckCircle,
   FiInfo, FiChevronDown, FiZap, FiHeart, FiAlertCircle, FiUploadCloud, FiX,
@@ -53,8 +54,13 @@ export default function PrescriptionAnalyzer() {
   useEffect(() => {
     axiosInstance.get('/patients/me/prescriptions')
       .then(({ data }) => {
-        setPrescriptions(data.data);
-        if (!selectedId && data.data.length > 0) setSelectedId(data.data[0]._id);
+        const { prescriptions: list } = parsePrescriptionsResponse(data);
+        setPrescriptions(list);
+        if (!selectedId && list.length > 0) setSelectedId(list[0]._id);
+      })
+      .catch((err) => {
+        setPrescriptions([]);
+        toast.error(err.response?.data?.message || 'Could not load prescriptions');
       })
       .finally(() => setLoadingRx(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
