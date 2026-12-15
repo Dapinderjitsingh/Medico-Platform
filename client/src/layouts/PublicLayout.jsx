@@ -4,11 +4,13 @@ import { useAuth } from '../hooks/useAuth.js';
 import { useTheme } from '../hooks/useTheme.js';
 import Button from '../components/ui/Button.jsx';
 import Avatar from '../components/ui/Avatar.jsx';
+import { getDashboardRoute } from '../utils/getDashboardRoute.js';
 
 export default function PublicLayout({ children }) {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, role } = useAuth();
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
+  const dashboardRoute = getDashboardRoute(role, isAuthenticated);
 
   return (
     <div className="min-h-screen bg-surface">
@@ -33,7 +35,7 @@ export default function PublicLayout({ children }) {
             </button>
             {isAuthenticated ? (
               <>
-                <Button size="sm" onClick={() => navigate('/dashboard')}>
+                <Button size="sm" onClick={() => navigate(dashboardRoute)}>
                   Dashboard
                 </Button>
                 <Avatar src={user?.avatar?.url} name={user?.name} size="sm" />
